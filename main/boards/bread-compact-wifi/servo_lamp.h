@@ -6,6 +6,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mcp_server.h"
+#include "servo_calibration.h"
 
 namespace {
 
@@ -36,20 +37,22 @@ esp_err_t SetServoAngle(uint32_t degrees) {
 }
 
 void ServoLampTask(void*) {
-    uint32_t degrees;
+    ServoMove move{};
     for (;;) {
-        if (xTaskNotifyWait(0, UINT32_MAX, &degrees, portMAX_DELAY) != pdTRUE) {
+        if (xQueueReceive(servo_moves, &move, portMAX_DELAY) != pdTRUE) {
             continue;
         }
-        if (ESP_ERROR_CHECK_WITHOUT_ABORT(SetServoAngle(degrees)) == ESP_OK) {
+        if (move.target != move.center &&
+            ESP_ERROR_CHECK_WITHOUT_ABORT(SetServoAngle(move.target)) == ESP_OK) {
             vTaskDelay(pdMS_TO_TICKS(1000));
         }
-        ESP_ERROR_CHECK_WITHOUT_ABORT(SetServoAngle(SERVO_LAMP_CENTER_DEGREES));
+        ESP_ERROR_CHECK_WITHOUT_ABORT(SetServoAngle(move.center));
         vTaskDelay(pdMS_TO_TICKS(300));
     }
 }
 
 void InitializeServoLamp() {
+    LoadServoAngles();
     ledc_timer_config_t timer{};
     timer.speed_mode = kServoMode;
     timer.duty_resolution = kServoResolution;
@@ -65,26 +68,32 @@ void InitializeServoLamp() {
     channel.speed_mode = kServoMode;
     channel.channel = kServoChannel;
     channel.timer_sel = kServoTimer;
-    channel.duty = ServoDuty(SERVO_LAMP_CENTER_DEGREES);
+    channel.duty = ServoDuty(saved_angles.center);
     if (ESP_ERROR_CHECK_WITHOUT_ABORT(ledc_channel_config(&channel)) != ESP_OK) {
         return;
     }
 
-    TaskHandle_t task = nullptr;
-    if (xTaskCreate(ServoLampTask, "servo_lamp", 3072, nullptr, 3, &task) != pdPASS) {
+    servo_moves = xQueueCreate(1, sizeof(ServoMove));
+    if (!servo_moves) {
+        ESP_LOGE("ServoLamp", "Could not allocate servo queue");
+        return;
+    }
+    if (xTaskCreate(ServoLampTask, "servo_lamp", 3072, nullptr, 3, nullptr) != pdPASS) {
+        vQueueDelete(servo_moves);
+        servo_moves = nullptr;
         ESP_LOGE("ServoLamp", "Could not start servo task");
         return;
     }
 
     auto& server = McpServer::GetInstance();
     server.AddTool("self.lamp.turn_on", "打开实体灯", PropertyList(),
-                   [task](const PropertyList&) -> ReturnValue {
-                       xTaskNotify(task, SERVO_LAMP_ON_DEGREES, eSetValueWithOverwrite);
+                   [](const PropertyList&) -> ReturnValue {
+                       QueueLampSwitch(true);
                        return std::string("已接受开灯动作");
                    });
     server.AddTool("self.lamp.turn_off", "关闭实体灯", PropertyList(),
-                   [task](const PropertyList&) -> ReturnValue {
-                       xTaskNotify(task, SERVO_LAMP_OFF_DEGREES, eSetValueWithOverwrite);
+                   [](const PropertyList&) -> ReturnValue {
+                       QueueLampSwitch(false);
                        return std::string("已接受关灯动作");
                    });
 }

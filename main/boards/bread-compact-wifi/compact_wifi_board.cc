@@ -8,6 +8,7 @@
 #include "mcp_server.h"
 #ifdef CONFIG_BREAD_COMPACT_WIFI_SERVO_LAMP
 #include "servo_lamp.h"
+#include "wifi_manager.h"
 #else
 #include "lamp_controller.h"
 #endif
@@ -161,11 +162,29 @@ private:
     }
 
 public:
-    CompactWifiBoard() :
-        boot_button_(BOOT_BUTTON_GPIO),
-        touch_button_(TOUCH_BUTTON_GPIO),
-        volume_up_button_(VOLUME_UP_BUTTON_GPIO),
-        volume_down_button_(VOLUME_DOWN_BUTTON_GPIO) {
+#ifdef CONFIG_BREAD_COMPACT_WIFI_SERVO_LAMP
+    void SetNetworkEventCallback(NetworkEventCallback callback) override {
+        WifiBoard::SetNetworkEventCallback(
+            [this, callback = std::move(callback)](NetworkEvent event, const std::string& data) {
+                if (callback)
+                    callback(event, data);
+                if (event == NetworkEvent::Connected) {
+                    Application::GetInstance().Schedule([this]() {
+                        auto ip = WifiManager::GetInstance().GetIpAddress();
+                        if (!ip.empty() && StartServoCalibration()) {
+                            ESP_LOGI(TAG, "Servo calibration: http://%s:8080/", ip.c_str());
+                            GetDisplay()->ShowNotification(ip, 15000);
+                        }
+                    });
+                }
+            });
+    }
+#endif
+    CompactWifiBoard()
+        : boot_button_(BOOT_BUTTON_GPIO),
+          touch_button_(TOUCH_BUTTON_GPIO),
+          volume_up_button_(VOLUME_UP_BUTTON_GPIO),
+          volume_down_button_(VOLUME_DOWN_BUTTON_GPIO) {
         InitializeDisplayI2c();
         InitializeSsd1306Display();
         InitializeButtons();
