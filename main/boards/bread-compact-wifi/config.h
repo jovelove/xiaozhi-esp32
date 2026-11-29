@@ -52,8 +52,14 @@
 #define DISPLAY_MIRROR_X true
 #define DISPLAY_MIRROR_Y true
 
-
+#ifdef CONFIG_BREAD_COMPACT_WIFI_SERVO_LAMP
+#define SERVO_LAMP_GPIO GPIO_NUM_14
+#define SERVO_LAMP_ON_DEGREES 30
+#define SERVO_LAMP_CENTER_DEGREES 90
+#define SERVO_LAMP_OFF_DEGREES 160
+#else
 // A MCP Test: Control a lamp
 #define LAMP_GPIO GPIO_NUM_18
+#endif
 
 #endif // _BOARD_CONFIG_H_

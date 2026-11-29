@@ -6,9 +6,13 @@
 #include "button.h"
 #include "config.h"
 #include "mcp_server.h"
+#ifdef CONFIG_BREAD_COMPACT_WIFI_SERVO_LAMP
+#include "servo_lamp.h"
+#else
 #include "lamp_controller.h"
-#include "led/single_led.h"
+#endif
 #include "assets/lang_config.h"
+#include "led/single_led.h"
 
 #include <esp_log.h>
 #include <driver/i2c_master.h>
@@ -149,7 +153,11 @@ private:
 
     // 物联网初始化，逐步迁移到 MCP 协议
     void InitializeTools() {
+#ifdef CONFIG_BREAD_COMPACT_WIFI_SERVO_LAMP
+        InitializeServoLamp();
+#else
         static LampController lamp(LAMP_GPIO);
+#endif
     }
 
 public:

@@ -814,6 +814,11 @@ choice DISPLAY_OLED_TYPE
 endchoice
 
 
+config BREAD_COMPACT_WIFI_SERVO_LAMP
+    bool "Use MG90S rocker switch on GPIO14"
+    depends on BOARD_TYPE_BREAD_COMPACT_WIFI
+    default n
+
 config BREAD_COMPACT_WIFI_CAM_DISABLE_LCD
     bool "Disable LCD (frees GPIO19/20 for built-in USB-JTAG debugging)"
     depends on BOARD_TYPE_BREAD_COMPACT_WIFI_CAM
